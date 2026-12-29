@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050811">
+  <meta name="description" content="KAIROS — real-time global weather, precision forecasts and intelligent advisories.">
+  <title>KAIROS — Premium Weather Intelligence</title>
+  <link rel="preconnect" href="https://api.open-meteo.com">
+  <link rel="preconnect" href="https://geocoding-api.open-meteo.com">
+  <link rel="preconnect" href="https://air-quality-api.open-meteo.com">
+  <link rel="preconnect" href="https://nominatim.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js"}}
+  </script>
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+  <canvas id="skyCanvas" aria-hidden="true"></canvas>
+  <div class="space-vignette" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="#home" aria-label="KAIROS home">
+      <img src="kairos.jpeg" alt="KAIROS" class="brand-logo">
+    </a>
+    <button id="mobileSearchToggle" class="mobile-search-toggle" type="button" aria-label="Focus city search">⌕</button>
+    <button id="navToggle" class="nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav id="mainNav" class="main-nav" aria-label="Main navigation">
+      <a class="active" href="#home">Home</a>
+      <a href="#forecast">Forecast</a>
+      <a href="#maps">Maps</a>
+      <a href="#air-quality">Air Quality</a>
+      <a href="#alerts">Alerts</a>
+      <a href="#about">About</a>
+    </nav>
+    <div class="header-tools">
+      <div class="search-wrap">
+        <form id="searchForm" class="search-box" role="search">
+          <span class="search-glass" aria-hidden="true"></span>
+          <label class="sr-only" for="citySearch">Search city or location</label>
+          <input id="citySearch" type="search" placeholder="Search city or location..." autocomplete="off" aria-controls="searchResults" aria-expanded="false">
+          <button type="submit" class="search-submit" aria-label="Search locations">↵</button>
+        </form>
+        <div id="searchResults" class="search-results glass" role="listbox" aria-label="Location search results" hidden></div>
+      </div>
+      <button id="alertsShortcut" class="header-icon alert-bell" type="button" aria-label="Open weather alerts" title="Weather alerts">♧<span id="alertDot" hidden></span></button>
+      <button id="cityPill" class="city-pill" type="button" title="Select a location"><span class="pin-icon" aria-hidden="true">⌖</span><span id="cityName">Choose a location</span><span class="chevron" aria-hidden="true">⌄</span></button>
+      <span id="liveClock" class="live-clock" aria-live="off"></span>
+      <button id="favoriteButton" class="header-icon favorite-button" type="button" aria-label="Save this place to favorites" title="Save favorite">☆</button>
+      <button id="settingsButton" class="header-icon settings-button" type="button" aria-label="Open settings" aria-expanded="false" aria-controls="settingsPopover" title="Settings">⚙</button>
+      <section id="settingsPopover" class="settings-popover glass" aria-label="Settings" hidden>
+        <div class="popover-heading"><strong>Preferences</strong><button id="closeSettings" class="icon-close" type="button" aria-label="Close settings">×</button></div>
+        <label class="setting-row" for="unitSelect"><span>Temperature</span><select id="unitSelect"><option value="celsius">Celsius °C</option><option value="fahrenheit">Fahrenheit °F</option></select></label>
+        <label class="setting-row" for="motionToggle"><span>Reduce motion</span><input id="motionToggle" type="checkbox"></label>
+        <div class="favorite-list-wrap"><span class="setting-label">Favorite places</span><div id="favoritesList" class="favorites-list"></div></div>
+        <p class="popover-note">Your preferences stay in this browser.</p>
+      </section>
+    </div>
+  </header>
+
+  <main>
+    <section id="home" class="home-hero page-section">
+      <div class="hero-copy">
+        <p class="eyebrow hero-eyebrow"><span>PREMIUM WEATHER INTELLIGENCE</span></p>
+        <h1>Weather,<br><em>Beyond</em><br>Insight.</h1>
+        <p class="hero-description">Live global weather, precise forecasts, and clear advisories — powered by real-time data.</p>
+        <div class="hero-actions">
+          <a class="gold-button" href="#forecast">Explore Forecast <span aria-hidden="true">→</span></a>
+          <a id="liveMapLink" class="outline-button" href="#maps"><span class="play-icon" aria-hidden="true">▷</span> Live Radar Map</a>
+        </div>
+        <div class="hero-stats" aria-label="KAIROS platform facts">
+          <div class="hero-stat"><span class="stat-symbol">◎</span><span><strong>190+</strong><small>Countries</small></span></div>
+          <i></i>
+          <div class="hero-stat"><span class="stat-symbol">⌁</span><span><strong>Real-Time</strong><small>Data</small></span></div>
+          <i></i>
+          <div class="hero-stat"><span class="stat-symbol">⬡</span><span><strong>High</strong><small>Accuracy</small></span></div>
+        </div>
+      </div>
+
+      <div class="planet-column">
+        <div id="planetStage" class="planet-stage" aria-label="Interactive Earth globe">
+          <div id="globeMount" class="globe-mount" role="img" aria-label="Interactive rotating satellite Earth. Drag to rotate; click a place to view its weather."></div>
+          <canvas id="globeFallback" class="globe-fallback" aria-label="Interactive Earth globe fallback" hidden></canvas>
+          <div class="planet-atmosphere" aria-hidden="true"></div>
+          <div class="orbit-line orbit-line-one" aria-hidden="true"><i></i></div>
+          <div class="orbit-line orbit-line-two" aria-hidden="true"><i></i></div>
+          <div id="globePinLabel" class="globe-pin-label" hidden><span class="pin-pulse"></span><span id="globePinName"></span></div>
+          <div class="globe-controls" role="group" aria-label="View mode">
+            <button id="globeModeButton" class="mode-button active" type="button" aria-pressed="true">3D Globe</button>
+            <button id="satelliteModeButton" class="mode-button" type="button" aria-pressed="false">Satellite Map</button>
+          </div>
+          <div id="homeMap" class="home-map glass" hidden aria-label="Interactive satellite map"></div>
+          <p id="globeHint" class="globe-hint">Drag to rotate · Click anywhere to explore</p>
+
+          <article class="weather-card temp-card glass">
+            <div class="card-topline"><span class="card-title">Temperature</span><span class="condition-glyph" id="conditionGlyph" aria-hidden="true">◌</span></div>
+            <div class="temperature-line"><strong id="currentTemp">—</strong><span id="currentUnit">°C</span></div>
+            <p id="currentCondition" class="card-condition">Waiting for a selected location</p>
+            <p id="tempContext" class="card-location">Live conditions appear after location selection</p>
+            <div class="mini-chart" aria-hidden="true"><canvas id="tempSparkline"></canvas></div>
+          </article>
+          <article class="weather-card rain-card glass">
+            <div class="card-title">Rain</div>
+            <div class="rain-reading"><span class="rain-symbol" aria-hidden="true">⌁</span><strong id="rainChance">—</strong></div>
+            <p class="card-condition">Chance of rain</p>
+            <p id="rainContext" class="card-location">Live precipitation outlook</p>
+            <div class="rain-track"><span id="rainBar"></span></div>
+            <p id="rainAmount" class="card-location">—</p>
+          </article>
+          <article class="weather-card wind-card glass">
+            <div class="card-title">Wind</div>
+            <div class="wind-reading"><span class="wind-symbol" aria-hidden="true">≋</span><strong id="windSpeed">—</strong><span id="windDirection">—</span></div>
+            <p id="windDetails" class="card-condition">Wind and gusts from the live forecast</p>
+            <div class="compass" aria-hidden="true"><span id="compassNeedle">▲</span><small>N</small><i>E</i><b>S</b><em>W</em></div>
+            <p id="gustValue" class="card-location">Gusts —</p>
+          </article>
+          <article class="weather-card humidity-card glass">
+            <div class="card-title">Humidity</div>
+            <div class="humidity-reading"><span class="humidity-symbol" aria-hidden="true">◉</span><strong id="humidity">—</strong></div>
+            <p id="humidityContext" class="card-condition">Relative humidity</p>
+            <div class="comfort-track"><span id="comfortBar"></span><i id="dewMarker"></i></div>
+            <p id="dewValue" class="card-location">Dew point —</p>
+          </article>
+
+        </div>
+
+        <section class="week-preview glass" aria-label="Seven day forecast preview">
+          <div class="week-preview-heading"><span>7-DAY OUTLOOK</span><a href="#forecast">Full forecast <span aria-hidden="true">→</span></a></div>
+          <div id="weekPreview" class="week-preview-list"><p class="muted-empty">Choose a location to load the real forecast.</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="forecast" class="content-section page-section">
+      <div class="section-title-row"><div><p class="eyebrow">THE DAYS AHEAD</p><h2>Forecast <span>at a glance.</span></h2></div><p id="forecastPlace" class="section-place">No location selected</p></div>
+      <div class="forecast-grid">
+        <article class="section-panel glass hourly-panel">
+          <div class="panel-heading"><div><p class="eyebrow">HOUR BY HOUR</p><h3>Hourly forecast</h3></div><span id="hourlyMeta" class="panel-meta">Live Open-Meteo forecast</span></div>
+          <div id="hourlyList" class="hourly-list"><p class="muted-empty">Select a location to load hourly conditions.</p></div>
+        </article>
+        <article class="section-panel glass chart-panel">
+          <div class="panel-heading"><div><p class="eyebrow">TEMPERATURE TREND</p><h3>Highs & lows</h3></div><span id="chartUnit" class="panel-meta">°C</span></div>
+          <canvas id="temperatureChart" class="temperature-chart" aria-label="Seven day forecast high and low temperature chart"></canvas>
+          <div class="chart-legend"><span><i class="legend-high"></i>High</span><span><i class="legend-low"></i>Low</span></div>
+        </article>
+      </div>
+      <div id="dailyDetail" class="daily-detail-strip"><p class="muted-empty">Seven-day conditions will appear here after a location is selected.</p></div>
+      <div class="additional-metrics">
+        <article class="detail-metric glass"><span>Feels like</span><strong id="detailFeelsLike">—</strong></article>
+        <article class="detail-metric glass"><span>UV index</span><strong id="detailUv">—</strong></article>
+        <article class="detail-metric glass"><span>Sunrise</span><strong id="detailSunrise">—</strong></article>
+        <article class="detail-metric glass"><span>Sunset</span><strong id="detailSunset">—</strong></article>
+        <article class="detail-metric glass"><span>Dew point</span><strong id="detailDew">—</strong></article>
+        <article class="detail-metric glass"><span>Wind gusts</span><strong id="detailGusts">—</strong></article>
+        <article class="detail-metric glass"><span>Pressure</span><strong id="detailPressure">—</strong></article>
+        <article class="detail-metric glass"><span>Visibility</span><strong id="detailVisibility">—</strong></article>
+      </div>
+    </section>
+
+    <section id="maps" class="content-section page-section">
+      <div class="section-title-row"><div><p class="eyebrow">EXPLORE THE PLANET</p><h2>Live <span>map view.</span></h2></div><p class="section-place">Select a point to load its local weather</p></div>
+      <article class="section-panel glass map-panel">
+        <div class="map-toolbar">
+          <div><h3>Satellite & street map</h3><p>Click the map to select a location. Imagery by Esri; street map by OpenStreetMap.</p></div>
+          <div class="map-layer-toggle" role="group" aria-label="Map layer">
+            <button id="mapSatelliteButton" class="map-layer-button active" type="button" aria-pressed="true">Satellite</button>
+            <button id="mapStreetButton" class="map-layer-button" type="button" aria-pressed="false">OpenStreetMap</button>
+          </div>
+        </div>
+        <div id="mainMap" class="main-map" aria-label="Interactive map for choosing a location"></div>
+        <p id="mapStatus" class="map-status">Choose a city first or click anywhere on the map.</p>
+      </article>
+    </section>
+
+    <section id="air-quality" class="content-section page-section">
+      <div class="section-title-row"><div><p class="eyebrow">WHAT'S IN THE AIR</p><h2>Air <span>quality.</span></h2></div><p id="airPlace" class="section-place">No location selected</p></div>
+      <article class="section-panel glass air-panel">
+        <div class="air-main">
+          <div id="aqiDial" class="aqi-dial"><div><strong id="aqiValue">—</strong><span>US AQI</span></div></div>
+          <div class="air-summary"><p class="eyebrow">LIVE AIR QUALITY</p><h3 id="aqiLevel">Waiting for a selected location</h3><p id="aqiDescription">Open-Meteo air-quality data will appear here.</p><span id="aqiTimestamp" class="panel-meta">—</span></div>
+        </div>
+        <div class="pollutant-grid">
+          <article class="pollutant-card"><span>PM2.5</span><strong id="pm25">—</strong><small>μg/m³</small></article>
+          <article class="pollutant-card"><span>PM10</span><strong id="pm10">—</strong><small>μg/m³</small></article>
+          <article class="pollutant-card"><span>Ozone</span><strong id="ozone">—</strong><small>μg/m³</small></article>
+          <article class="pollutant-card"><span>Nitrogen dioxide</span><strong id="no2">—</strong><small>μg/m³</small></article>
+        </div>
+        <p id="airError" class="inline-error" hidden></p>
+      </article>
+    </section>
+
+    <section id="alerts" class="content-section page-section">
+      <div class="section-title-row"><div><p class="eyebrow">CONDITIONS TO WATCH</p><h2>Weather <span>alerts.</span></h2></div><p id="alertsPlace" class="section-place">No location selected</p></div>
+      <div id="alertsList" class="alerts-list"><article class="section-panel glass empty-alert"><span class="alert-mark">i</span><div><h3>Alerts appear with live weather</h3><p>Select a location to check current conditions and the forecast.</p></div></article></div>
+      <p class="disclaimer">KAIROS advisories are generated from live forecast conditions and are not official emergency warnings.</p>
+    </section>
+
+    <section id="about" class="content-section page-section about-section">
+      <div class="section-title-row"><div><p class="eyebrow">GLOBAL · VISION · BEYOND</p><h2>About <span>KAIROS.</span></h2></div></div>
+      <div class="about-grid">
+        <article class="section-panel glass about-copy"><h3>Weather, Beyond Insight.</h3><p>KAIROS brings live weather, air quality, location-aware forecasts, and an interactive view of Earth into one calm, clear experience.</p><p>Every displayed condition comes from a live data request. If a data source is unavailable, KAIROS explains what could not be loaded rather than substituting example readings.</p></article>
+        <article class="section-panel glass about-iris"><img src="iris.jpeg" alt="Iris AI logo"><div><p class="eyebrow">YOUR WEATHER GUIDE</p><h3>Meet Iris.</h3><p>Iris answers with the live forecast currently selected or fetches real weather when you ask about another city. Voice input and spoken replies use browser speech features when available.</p></div></article>
+      </div>
+      <p class="about-attribution">Weather and air-quality forecasts by Open-Meteo · Global place search by Open-Meteo Geocoding · Reverse geocoding by OpenStreetMap Nominatim · Map tiles by Esri and OpenStreetMap.</p>
+    </section>
+  </main>
+
+  <button id="irisOrb" class="iris-orb" type="button" aria-label="Open Iris AI chat" aria-expanded="false" aria-controls="irisPanel">
+    <span class="orb-ring" aria-hidden="true"></span><img src="iris.jpeg" alt=""><span class="orb-label">IRIS</span><span class="orb-online" aria-hidden="true"></span>
+  </button>
+  <aside id="irisPanel" class="iris-panel glass" aria-label="Iris AI chat" hidden>
+    <div class="iris-panel-head">
+      <div class="iris-panel-brand"><div class="iris-small-orb"><img src="iris.jpeg" alt=""></div><div><p class="eyebrow">WEATHER ASSISTANT</p><h2>IRIS <span>AI</span></h2></div></div>
+      <button id="closeIris" class="icon-close" type="button" aria-label="Close Iris chat">×</button>
+    </div>
+    <div id="chatMessages" class="chat-messages" aria-live="polite"><div class="chat-bubble iris-message">Hi, I'm Iris. Ask me about weather anywhere in the world.</div></div>
+    <div id="voiceState" class="voice-state" aria-live="polite"><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="voiceStateText">Ready when you are</span></div>
+    <form id="chatForm" class="chat-form">
+      <label class="sr-only" for="chatInput">Ask Iris anything</label>
+      <input id="chatInput" type="text" placeholder="Ask Iris anything..." autocomplete="off">
+      <button id="micButton" class="mic-button" type="button" aria-label="Ask Iris by voice" title="Use microphone">♩</button>
+      <button class="send-button" type="submit" aria-label="Send message">➤</button>
+    </form>
+    <p id="micHint" class="mic-hint"></p>
+    <div class="suggestion-chips" aria-label="Suggested questions">
+      <button type="button" class="suggestion-chip">Weather in London?</button>
+      <button type="button" class="suggestion-chip">Will it rain today?</button>
+      <button type="button" class="suggestion-chip">Wind forecast</button>
+    </div>
+  </aside>
+
+  <div id="locationDialog" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="locationTitle" aria-describedby="locationDescription" hidden>
+    <div class="location-modal glass">
+      <div class="modal-icon" aria-hidden="true">⌖</div>
+      <p class="eyebrow">A MORE PERSONAL FORECAST</p>
+      <h2 id="locationTitle">Allow location to see your local weather?</h2>
+      <p id="locationDescription">KAIROS will use your location to find the nearest named place and load its live weather. You can search instead.</p>
+      <div class="modal-actions"><button id="allowLocation" class="gold-button modal-allow" type="button">Allow</button><button id="skipLocation" class="outline-button modal-skip" type="button">Not Now</button></div>
+      <span class="modal-note">Your location is requested only after you choose Allow.</span>
+    </div>
+  </div>
+
+  <div id="globalNotice" class="global-notice" role="status" hidden></div>
+  <div id="weatherError" class="weather-error glass" role="alert" hidden><div><strong id="weatherErrorTitle">Weather unavailable</strong><p id="weatherErrorText"></p></div><button id="retryWeather" class="retry-button" type="button">Retry</button><button id="dismissError" class="icon-close" type="button" aria-label="Dismiss error">×</button></div>
+</body>
+</html>
